@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Paper Marbles</title>
+<meta name="claude:search" content="A paper-craft marble music machine for phones, in English, Chinese, Spanish, French, Japanese and Korean. Movers (clouds, rain, wind, ripples, a bee) set off singers (bars, bells, mushrooms, drums, pinwheels, stars); drag the pieces around, choose from 18 sounds, follow a short tutorial and record the result as a video. Cut-paper hills and flowers. Also called 纸片机关, marble run, generative music toy, musical instrument.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffce3d">
+<meta name="description" content="Build a little paper marble machine that plays itself.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Paper Marbles">
+<meta property="og:description" content="Build a little paper marble machine that plays itself.">
+<meta property="og:url" content="https://yuanf-661.github.io/paper-marbles/">
+<meta property="og:image" content="https://yuanf-661.github.io/paper-marbles/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Paper Marbles">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" data-a="canvas"></canvas>
+<header>
+  <button id="pause" data-a="pause"><svg viewBox="0 0 24 24"><path id="pauseIcon" d="M7 5h4v14H7zM14 5h4v14h-4z"/></svg></button>
+  <button id="undo" data-a="undo"><svg viewBox="0 0 24 24"><path d="M9.5 4 3 10l6.5 6v-4H14a3.5 3.5 0 0 1 0 7H8v3h6a6.5 6.5 0 0 0 0-13H9.5z"/></svg></button>
+  <h1 data-t="title"></h1>
+  <button id="rec" data-a="recStart"><i></i><span hidden></span></button>
+  <button id="idea" data-t="surprise"></button>
+  <button id="more" data-a="menu"><svg viewBox="0 0 24 24"><path d="M4 6h16v3H4zM4 11h16v3H4zM4 16h16v3H4z"/></svg></button>
+</header>
+<div id="tools" hidden>
+  <button id="sound" data-t="sound"></button><button id="recolor" data-t="color"></button><button id="pace" data-t="pace"></button><button id="copy" data-t="copy"></button><button id="remove" data-t="remove"></button>
+</div>
+<nav id="tray"></nav>
+
+<div id="dock">
+  <div id="toast" role="status"></div>
+  <div id="coach" role="status" hidden><p></p><div><span id="dots"></span><button id="coachSkip" data-t="skip"></button></div></div>
+  <section id="voices" hidden data-a="sound">
+    <div class="row"><div id="styles" role="radiogroup" data-a="style"></div><button id="voicesClose" data-t="finish"></button></div>
+    <div id="voiceList" role="radiogroup" data-a="sound"></div>
+  </section>
+</div>
+
+<dialog id="hello" aria-labelledby="helloTitle">
+  <canvas id="helloArt" width="640" height="300"></canvas>
+  <h2 id="helloTitle" data-t="title"></h2>
+  <p data-t="tagline"></p>
+  <div class="langs" id="helloLangs" role="radiogroup" data-a="language"></div>
+  <button id="startTour" class="main" data-t="start"></button>
+  <button id="skipTour" data-t="skip"></button>
+</dialog>
+
+<dialog id="sheet" data-a="menu">
+  <div class="top"><h2 data-t="mood"></h2><button data-close data-t="close"></button></div>
+  <div class="seg" id="moods" role="radiogroup" data-a="mood"></div>
+  <p class="name" id="bedName" data-t="bed"></p>
+  <div class="four" id="beds" role="radiogroup" aria-labelledby="bedName"></div>
+  <label for="bpm"><span data-t="tempo"></span> <output id="bpmOut"></output></label>
+  <input type="range" id="bpm" min="60" max="132" step="4">
+  <label class="check" for="snap"><span data-t="snap"></span><input type="checkbox" id="snap"></label>
+  <div class="top"><h2 data-t="mine"></h2><button id="keep" class="main" data-t="keep"></button></div>
+  <ul id="works"></ul>
+  <div class="row"><button id="wav" data-t="wav"></button><button id="clear" data-t="clear"></button></div>
+  <h2 data-t="language"></h2>
+  <div class="langs" id="sheetLangs" role="radiogroup" data-a="language"></div>
+  <button id="replay" data-t="tutorial"></button>
+</dialog>
+
+<dialog id="clip" aria-labelledby="clipTitle">
+  <div class="top"><h2 id="clipTitle" data-t="clip"></h2><button data-close data-t="close"></button></div>
+  <video id="clipVideo" controls playsinline loop></video>
+  <p id="clipNote" role="status"></p>
+  <div class="row"><button id="clipAgain" data-t="again"></button><button id="clipSave" class="main" data-t="share"></button></div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
