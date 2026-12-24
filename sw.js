@@ -1,6 +1,6 @@
 // 有网时取最新版并更新缓存，没网时用缓存
-const CACHE = 'marbles-v4';
-const FILES = ['./', 'style.css', 'app.js', 'audio.js', 'draw.js', 'engine.js', 'i18n.js', 'mix.js', 'recorder.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];
+const CACHE = 'marbles-v5';
+const FILES = ['./', 'style.css', 'app.js', 'audio.js', 'draw.js', 'engine.js', 'i18n.js', 'mix.js', 'recorder.js', 'share.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-180.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('marbles-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

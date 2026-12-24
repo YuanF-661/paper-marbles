@@ -3,6 +3,7 @@ import { MOODS, drawPiece, sparks, drawSpark, drawBall, drawRain, drawWave, draw
 import { wake, sleep, awake, ring, setCount, setBed, tee, renderWav, VOICES, STYLES, BEDS } from './audio.js';
 import { canRecord, startRecording } from './recorder.js';
 import { t, LANGS, getLang, setLang } from './i18n.js';
+import { pack, unpack } from './share.js';
 
 const $ = id => document.getElementById(id);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('marbles.' + k)) ?? d; } catch { return d; } };
@@ -18,15 +19,17 @@ const returning = load('now', null);
 let doc = returning ?? { mood: 'sunny', bpm: 92, snap: true, bed: 'off', pieces: [] };
 const ready = d => { d.bed ??= 'off'; d.pieces.forEach(upgrade); return d; };
 ready(doc);
-let tour = null, film = null, edits = 0;
+let tour = null, film = null, edits = 0, guest = null; // guest：正在看别人发来的机关
 let works = load('works', []), past = [], picked = null, paused = false, view, scene, world, queue = [], bits = [], hitAt = new Map(), flowers = new Map(), carrying = 0;
 const cv = $('view'), g = cv.getContext('2d');
 
 /* ---------- 舞台 ---------- */
 // 画面比声音计算晚一小步，这样对拍时可以往前或往后取最近的一拍
 const lag = () => Math.ceil(beatSteps(doc.bpm) / 8) + 10;
+// 分享来的机关带着原来的舞台尺寸，墙照原位放，音乐才一样；有纸片挪到墙外就不再需要这道墙
+const wallAt = () => doc.stage?.wall && doc.pieces.every(p => Math.abs(p.x) < doc.stage.half) ? doc.stage.half : view.half;
 function reset() {
-  world = new World({ pieces: doc.pieces, bpm: doc.bpm, half: view.half, top: view.top, keep: lag() });
+  world = new World({ pieces: doc.pieces, bpm: doc.bpm, half: wallAt(), room: view.half, top: view.top, keep: lag() });
   let fresh = [];
   world.onHit = h => fresh.push(h);
   world.onLand = (b, n) => queue.push({ q: n, land: true, x: b.x, c: b.c, wet: b.wet });
@@ -47,22 +50,24 @@ function layout() {
   const w = innerWidth, h = innerHeight, r = devicePixelRatio > 2 ? 2 : devicePixelRatio || 1, tray = $('tray').getBoundingClientRect(), side = tray.height > tray.width;
   const left = side ? tray.width : 0, foot = side ? 0 : tray.height, head = $('pause').getBoundingClientRect().bottom + 4;
   document.documentElement.style.setProperty('--foot', foot + 'px');
-  const room = h - foot - head, k = Math.min((w - left) / 400, room / (H - 20));
-  view = { k, cx: left + (w - left) / 2, oy: h - foot - H * k, half: (w - left) / 2 / k, w, h, r, left, foot };
+  const room = h - foot - head, k = Math.min((w - left) / Math.max(400, 2 * (doc.stage?.half ?? 0)), room / (H - (doc.stage?.top ?? 20)));
+  view = { k, cx: left + (w - left) / 2, oy: h - foot - H * k, half: (w - left) / 2 / k, w, h, r, left, foot, head };
   view.top = (head - view.oy) / k;
   cv.width = w * r; cv.height = h * r;
   scene = document.createElement('canvas'); scene.width = cv.width; scene.height = cv.height;
   const s = scene.getContext('2d'); s.scale(r, r); drawScene(s, w, h, view, doc.mood);
   doc.pieces.forEach(fit);
-  if (world) { world.half = view.half; world.top = view.top; }
+  if (world) { world.half = wallAt(); world.room = view.half; world.top = view.top; }
   placeTools();
 }
+// 不受分享舞台影响时，这块屏幕本来的半宽
+const ownHalf = () => (view.w - view.left) / 2 / Math.min((view.w - view.left) / 400, (view.h - view.foot - view.head) / (H - 20));
 function fit(p) { p.x = clamp(p.x, 16 - view.half, view.half - 16); p.y = clamp(p.y, view.top + 18, FLOOR - 14); }
 const toWorld = e => ({ x: (e.clientX - view.cx) / view.k, y: (e.clientY - view.oy) / view.k });
 
 /* ---------- 改动与撤销 ---------- */
 const snapState = () => JSON.stringify(doc, (k, v) => k === 'held' ? undefined : v);
-const keepNow = () => store('now', JSON.parse(snapState()));
+const keepNow = () => { if (world) world.half = wallAt(); store('now', JSON.parse(snapState())); };
 function mark(before = snapState()) { if (past.at(-1) !== before) past.push(before); if (past.length > 60) past.shift(); $('undo').disabled = false; edits++; }
 function open(state) {
   const mood = doc.mood;
@@ -262,8 +267,8 @@ let ideas = 0; // 前几次“灵感”件数少，之后越来越热闹
 $('idea').onclick = () => {
   if (tour) endTour();
   const before = snapState();
-  const pieces = inventBest(Math.random() * 2 ** 32, { half: view.half, bpm: doc.bpm, want: Math.min(8, 4 + ideas++) });
-  open(JSON.stringify({ ...doc, pieces })); mark(before);
+  const pieces = inventBest(Math.random() * 2 ** 32, { half: ownHalf(), bpm: doc.bpm, want: Math.min(8, 4 + ideas++) });
+  open(JSON.stringify({ ...doc, stage: undefined, pieces })); mark(before);
   doc.pieces.forEach((p, i) => setTimeout(() => kick(p.id, performance.now()), i * 70));
 };
 $('more').onclick = () => { drawSheet(); $('sheet').showModal(); };
@@ -295,7 +300,7 @@ function saveWork() {
   works.shift(); $('sheet').close(); toast(t('nospace')); return false;
 }
 $('keep').onclick = () => { if (saveWork()) drawSheet(); };
-$('clear').onclick = () => { const b = snapState(); open(JSON.stringify({ ...doc, pieces: doc.pieces.filter(p => p.k === 'cloud').slice(0, 1) })); mark(b); $('sheet').close(); toast(t('cleared'), t('undo'), undo); };
+$('clear').onclick = () => { const b = snapState(); open(JSON.stringify({ ...doc, stage: undefined, pieces: doc.pieces.filter(p => p.k === 'cloud').slice(0, 1) })); mark(b); $('sheet').close(); toast(t('cleared'), t('undo'), undo); };
 /* ---------- 导出 ---------- */
 // 手机走系统分享，电脑直接下载，嵌在 claude.ai 里由它保存。返回是否已交出文件
 async function handOver(blob, name) {
@@ -311,7 +316,7 @@ async function handOver(blob, name) {
 $('wav').onclick = async () => {
   const b = $('wav'); b.disabled = true; b.textContent = t('making');
   try {
-    const blob = await renderWav(perform({ ...doc, half: view.half }, 30), { ...doc, count: doc.pieces.length }, 30);
+    const blob = await renderWav(perform({ ...doc, half: wallAt() }, 30), { ...doc, count: doc.pieces.length }, 30);
     await handOver(blob, 'paper-marbles.wav').catch(err => {
       if (err.name !== 'NotAllowedError') throw err;
       // 生成太久，系统要求再点一次才肯分享
@@ -320,6 +325,48 @@ $('wav').onclick = async () => {
   } catch (err) { if (err.name !== 'AbortError') { $('sheet').close(); toast(t('failed')); } }
   b.disabled = false; b.textContent = t('wav');
 };
+
+/* ---------- 发给朋友 ---------- */
+const HOME = 'https://yuanf-661.github.io/paper-marbles/'; // 嵌在 claude.ai 里时，链接指向公开网页
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {
+    // 有些应用内置的浏览器不给用剪贴板接口，退回老办法
+    const a = document.createElement('textarea'); a.value = text; a.readOnly = true; a.style.cssText = 'position:fixed;opacity:0;user-select:text;-webkit-user-select:text';
+    document.body.append(a); a.select(); a.setSelectionRange(0, text.length);
+    try { return document.execCommand('copy'); } catch { return false; } finally { a.remove(); }
+  }
+}
+$('send').onclick = async () => {
+  $('sheet').close();
+  const url = (framed ? HOME : location.origin + location.pathname) + '#m=' + pack(doc, wallAt());
+  if (!framed && matchMedia('(pointer: coarse)').matches && navigator.share) {
+    try { await navigator.share({ text: t('sendText'), url }); return; } catch (err) { if (err.name === 'AbortError') return; }
+  }
+  toast(t(await copyText(url) ? 'copied' : 'failed'));
+};
+// 从链接里取出朋友的机关。返回：true 已打开，false 链接坏了，null 没有链接或存不下原来的
+function accept() {
+  const code = location.hash.match(/^#m=(.*)$/)?.[1];
+  if (code === undefined) return null;
+  const got = unpack(code), clear = () => history.replaceState(null, '', location.pathname + location.search);
+  if (!got) { clear(); return false; }
+  // 自己搭过的先存进“我的机关”，存过一样的就不重复存
+  const same = d => JSON.stringify(d.pieces) === JSON.stringify(JSON.parse(snapState()).pieces);
+  const mine = !!load('now', null) && doc.pieces.length > 1 && !same(got) && !works.some(w => same(w.doc));
+  if (mine && !saveWork()) return null;
+  const before = snapState(), had = !!load('now', null);
+  clear(); if (tour) endTour(); film?.stop();
+  for (const d of document.querySelectorAll('dialog[open]:not(#hello)')) d.close();
+  open(JSON.stringify(got)); if (had) mark(before);
+  if (paused) $('pause').click();
+  guest = { kept: mine }; edits = lastEdits = 0;
+  return true;
+}
+addEventListener('hashchange', () => {
+  const ok = accept();
+  if (ok === false) toast(t('badLink'));
+  if (ok) toast(t(guest.kept ? 'giftKept' : 'gift'), null, null, 6000);
+});
 
 /* ---------- 录视频 ---------- */
 const LONGEST = 60;
@@ -365,11 +412,11 @@ function suggest(now) {
 /* ---------- 新手教程：每一步都真的动手，做到了才往下走 ---------- */
 const STEPS = ['heard', 'tilt', 'second', 'voice', 'mover', 'end'], LAST = STEPS.length - 1;
 function startTour() {
-  const kept = doc.pieces.length > 1 && (!!returning || load('toured', false));
+  const kept = doc.pieces.length > 1 && (!!returning || !!guest || load('toured', false));
   if (kept && !saveWork()) return; // 存不下就不开始，免得弄丢原来的机关
   tour = { kept, at: 0, heard: new Set() };
   const before = snapState();
-  open(JSON.stringify({ ...doc, bpm: 92, snap: true, bed: 'off', pieces: [{ id: 1, k: 'cloud', x: -46, y: 40, a: 0, s: 30, c: 1, every: 2, phase: 0 }] }));
+  open(JSON.stringify({ ...doc, stage: undefined, bpm: 92, snap: true, bed: 'off', pieces: [{ id: 1, k: 'cloud', x: -46, y: 40, a: 0, s: 30, c: 1, every: 2, phase: 0 }] }));
   mark(before); if (paused) $('pause').click();
   $('toast').classList.remove('on'); drawCoach();
 }
@@ -435,7 +482,7 @@ function toast(text, action, fn, ms = 3600) {
   if (ms) toastTimer = setTimeout(() => $('toast').classList.remove('on'), ms);
 }
 let tipped = false;
-function tip() { if (!tipped) { tipped = true; $('toast').classList.remove('on'); if (returning && load('toured', false) && !load('movers', false)) toast(t('news'), null, null, 6000); store('movers', true); } }
+function tip() { if (!tipped) { tipped = true; $('toast').classList.remove('on'); if (guest?.kept) toast(t('kept'), null, null, 6000); else if (returning && load('toured', false) && !load('movers', false)) toast(t('news'), null, null, 6000); store('movers', true); } }
 
 /* ---------- 每一帧 ---------- */
 let then = performance.now(), debt = 0;
@@ -493,17 +540,22 @@ dress(); speak(); layout();
 // 第一次打开时只有四件，安静简单；按这块屏幕的宽度现搭，保证每件都会响
 if (!returning) doc.pieces = inventBest(11, { want: 4, half: view.half, bpm: doc.bpm });
 reset(); setBed(doc.bed, doc.mood);
+const gift = accept();
 addEventListener('resize', layout);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { film?.stop(); sleep(); } else if (tipped) wake();
   then = performance.now();
 });
-if (load('toured', false)) toast(t('tapSound'), null, null, 0);
+if (load('toured', false)) { if (!$('toast').classList.contains('on')) toast(t(gift ? 'giftTap' : gift === false ? 'badLink' : 'tapSound'), null, null, 0); }
 else {
   const c = $('helloArt').getContext('2d');
   drawScene(c, 640, 300, { k: 1.25, cx: 250, oy: -480 }, 'sunny'); c.scale(1.6, 1.6);
   [{ k: 'cloud', x: 70, y: 40, c: 3 }, { k: 'bar', x: 105, y: 128, a: .3, s: 46, c: 0 }, { k: 'shroom', x: 205, y: 130, s: 27, c: 1 }, { k: 'star', x: 318, y: 48, s: 17, c: 1 }, { k: 'bell', x: 330, y: 135, s: 20, c: 3 }].forEach((p, i) => drawPiece(c, { a: 0, s: 30, id: i + 2, ...p }, 'sunny'));
   drawBall(c, 84, 84, 1, 'sunny', 1.3); drawBall(c, 160, 82, 0, 'sunny', 1.3);
+  if (gift) { // 朋友发来的：先听，再决定要不要学
+    $('hello').querySelector('p').dataset.t = 'gift'; $('skipTour').dataset.t = 'listen';
+    $('startTour').before($('skipTour')); $('skipTour').className = 'main'; $('startTour').className = ''; speak();
+  }
   $('hello').showModal();
   $('startTour').onclick = () => { $('hello').close('tour'); startTour(); };
   $('skipTour').onclick = () => $('hello').close();

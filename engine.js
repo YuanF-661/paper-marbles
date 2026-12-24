@@ -54,12 +54,13 @@ export const wheelAngle = (p, n, bpm) => p.a + n / (beatSteps(bpm) * 4) * Math.P
 export const snapTo = (n, bpm) => { const g = beatSteps(bpm) / 4; return Math.round(Math.round(n / g) * g); };
 
 export class World {
-  constructor({ pieces = [], bpm = 92, half = 200, top = 0, keep = 0 } = {}) {
-    Object.assign(this, { pieces, bpm, half, top, keep, n: 0, balls: [], waves: [], near: new Map(), onHit() {}, onLand() {}, onEmit() {}, serial: 0 });
+  constructor({ pieces = [], bpm = 92, half = 200, room = half, top = 0, keep = 0 } = {}) {
+    // half 是墙的位置，room 是画面边缘。别人分享来的机关，墙可能比画面窄
+    Object.assign(this, { pieces, bpm, half, room, top, keep, n: 0, balls: [], waves: [], near: new Map(), onHit() {}, onLand() {}, onEmit() {}, serial: 0 });
   }
   drop(x, y, c = 0, vx = 0, vy = 0, gen = 0) {
     if (this.balls.filter(b => !b.wet).length >= MAX_BALLS) return null;
-    const b = { id: ++this.serial, x, y, vx, vy, c, gen, born: this.n, slow: 0, last: 0, lastN: -999, hist: [] };
+    const b = { id: ++this.serial, x, y, vx, vy, c, gen, out: Math.abs(x) > this.half, born: this.n, slow: 0, last: 0, lastN: -999, hist: [] };
     this.balls.push(b);
     return b;
   }
@@ -79,7 +80,7 @@ export class World {
         const v = Math.hypot(b.vx, b.vy);
         if (v > 700) { b.vx *= 700 / v; b.vy *= 700 / v; }
         b.x += b.vx * dt; b.y += b.vy * dt;
-        const wall = this.half - BALL;
+        const wall = (b.out ? this.room : this.half) - BALL; // 在墙外放的球，只受画面边缘限制
         if (Math.abs(b.x) > wall) { b.x = Math.sign(b.x) * wall; if (b.vx * b.x > 0) b.vx *= -.7; }
         for (const p of this.pieces) if (!isMover(p)) this.touch(b, p);
         b.slow = v < 26 ? b.slow + 1 : 0;
